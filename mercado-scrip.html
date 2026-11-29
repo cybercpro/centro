@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mercado de Scrip | Centro de Servicios Digitales</title>
+<title>Mercado de Scripts | Centro de Servicios Digitales</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -23,9 +23,33 @@ body {
   color:var(--text-primary);
   background:var(--bg-body);
   line-height:1.6;
+  min-height:100vh;
+  overflow-x:hidden;
 }
+
+/* ===== FONDO OSCURO EN MOVIMIENTO ===== */
+#bg-canvas {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:0;
+  pointer-events:none;
+}
+#bg-img {
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  z-index:0;
+  opacity:.14;
+  pointer-events:none;
+  display:none;
+}
+
 .content { position:relative; z-index:1; max-width:1100px; margin:0 auto; padding:2rem 1rem; }
-.top-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem; }
+.top-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:2rem; gap:1rem; }
 .back-link {
   color:var(--accent); text-decoration:none; font-weight:700; font-size:.95rem;
 }
@@ -35,32 +59,798 @@ body {
   -webkit-background-clip:text; -webkit-text-fill-color:transparent;
   margin-bottom:.5rem;
 }
-.subtitle { text-align:center; color:var(--text-secondary); margin-bottom:2rem; }
+.subtitle { text-align:center; color:var(--text-secondary); margin-bottom:1.4rem; }
+
+/* ===== BUSCADOR EN LA PARTE DE ARRIBA ===== */
+.search-wrap {
+  max-width:480px;
+  margin:0 auto 2rem auto;
+  position:relative;
+}
+.search-input {
+  width:100%;
+  padding:.75rem 1rem .75rem 2.6rem;
+  border-radius:14px;
+  border:1px solid var(--border);
+  background:var(--bg-card);
+  backdrop-filter:blur(8px);
+  color:var(--text-primary);
+  font-family:inherit;
+  font-size:.95rem;
+  outline:none;
+  transition:border-color .2s ease, box-shadow .2s ease;
+}
+.search-input:focus {
+  border-color:var(--accent);
+  box-shadow:0 0 18px rgba(0,240,255,.15);
+}
+.search-icon {
+  position:absolute;
+  left:.9rem;
+  top:50%;
+  transform:translateY(-50%);
+  color:var(--text-secondary);
+  font-size:1rem;
+  pointer-events:none;
+}
+
 .scripts-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:1.2rem; }
 .card {
   background:var(--bg-card); border:1px solid var(--border);
+  backdrop-filter:blur(8px);
   border-radius:18px; padding:1.4rem;
+  display:flex; flex-direction:column; cursor:pointer;
+  transition:transform .2s ease, border-color .2s ease;
 }
+.card:hover { transform:translateY(-4px); border-color:rgba(0,240,255,.35); }
+.card img.card-img { width:100%; height:150px; object-fit:cover; border-radius:12px; margin-bottom:.7rem; }
 .card h3 { font-size:1.1rem; margin-bottom:.4rem; }
 .card p { color:var(--text-secondary); font-size:.9rem; }
+.card .precio { font-size:1.25rem; font-weight:800; color:var(--text-primary); margin-top:.6rem; }
+.card .icono { font-size:2.2rem; margin-bottom:.5rem; }
+
+/* ===== BOTONES ===== */
+.btn-carrito {
+  display:inline-block; margin-top:.9rem; padding:.6rem 1.1rem; border:none; cursor:pointer;
+  border-radius:12px; font-weight:700; font-size:.88rem; font-family:inherit;
+  color:#0a0a12; background:linear-gradient(135deg,var(--accent),var(--accent-purple));
+  transition:opacity .2s ease, transform .1s ease;
+}
+.btn-carrito:hover { opacity:.85; }
+.btn-carrito:active { transform:scale(.96); }
+
+/* ===== BOTÓN CARRITO (top bar) ===== */
+.cart-btn {
+  position:relative; background:var(--bg-card); border:1px solid var(--border);
+  border-radius:12px; padding:.55rem .9rem; cursor:pointer; font-size:1.1rem;
+  color:var(--text-primary); transition:border-color .2s ease;
+}
+.cart-btn:hover { border-color:rgba(0,240,255,.4); }
+.cart-count {
+  position:absolute; top:-8px; right:-8px; min-width:20px; height:20px;
+  border-radius:10px; background:linear-gradient(135deg,var(--accent),var(--accent-purple));
+  color:#0a0a12; font-size:.72rem; font-weight:800; display:none;
+  align-items:center; justify-content:center; padding:0 5px;
+}
+
+/* ===== VER MÁS ===== */
+.ver-mas-wrap { text-align:center; margin-top:1.6rem; }
+.btn-ver-mas {
+  padding:.65rem 1.6rem; border:1px solid var(--border); border-radius:12px;
+  background:var(--bg-card); color:var(--text-primary); font-family:inherit;
+  font-weight:700; font-size:.88rem; cursor:pointer; transition:border-color .2s ease;
+}
+.btn-ver-mas:hover { border-color:var(--accent); }
+
+/* ===== OVERLAY ===== */
+.overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.65); backdrop-filter:blur(3px);
+  opacity:0; pointer-events:none; transition:opacity .25s ease; z-index:50;
+}
+.overlay.abierto { opacity:1; pointer-events:auto; }
+
+/* ===== VENTANA DEL PRODUCTO ===== */
+.product-modal {
+  position:fixed; top:50%; left:50%;
+  transform:translate(-50%, -48%) scale(.96);
+  width:min(410px, 90vw); max-height:85vh; overflow-y:auto;
+  background:#12121e; border:1px solid rgba(0,240,255,.32);
+  border-radius:18px; padding:1.1rem; z-index:55;
+  opacity:0; pointer-events:none; transition:all .25s ease;
+}
+.product-modal.abierto {
+  opacity:1; pointer-events:auto;
+  transform:translate(-50%, -50%) scale(1);
+}
+.pm-top {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom:.75rem; gap:.6rem;
+}
+.pm-top h2 { font-size:1.05rem; display:flex; align-items:center; gap:.45rem; }
+.pm-close {
+  background:none; border:none; color:var(--text-secondary);
+  font-size:1.35rem; cursor:pointer; line-height:1;
+}
+.pm-close:hover { color:var(--text-primary); }
+.pm-video {
+  width:100%; aspect-ratio:16/9; border-radius:12px;
+  background:#0a0a12; border:1px dashed rgba(0,240,255,.35);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:.75rem; margin-bottom:.8rem; overflow:hidden;
+}
+.pm-video video, .pm-video iframe {
+  width:100%; height:100%; object-fit:cover; border:none; border-radius:10px;
+}
+.pm-video img { width:100%; height:100%; object-fit:cover; border-radius:10px; }
+.pm-video span { color:var(--text-secondary); font-size:.78rem; }
+.pm-desc {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:12px; padding:.8rem; margin-bottom:.85rem;
+}
+.pm-desc strong {
+  display:block; font-size:.72rem; text-transform:uppercase;
+  color:var(--accent); margin-bottom:.25rem;
+}
+.pm-desc p { color:var(--text-primary); font-size:.85rem; white-space:pre-line; line-height:1.45; }
+.pm-bottom {
+  display:flex; justify-content:space-between; align-items:center; gap:.75rem;
+}
+.pm-precio { font-size:1.2rem; font-weight:800; color:var(--text-primary); }
+
+/* ===== PANEL DEL CARRITO ===== */
+.cart-panel {
+  position:fixed; top:0; right:0; height:100%; width:min(440px, 95vw);
+  background:#12121e; border-left:1px solid var(--border); z-index:56;
+  transform:translateX(100%); transition:transform .3s ease;
+  display:flex; flex-direction:column;
+}
+.cart-panel.abierto { transform:translateX(0); }
+.cart-header {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:1rem 1.2rem; border-bottom:1px solid var(--border);
+}
+.cart-header h2 { font-size:1.1rem; }
+.cart-cerrar { background:none; border:none; color:var(--text-secondary); font-size:1.4rem; cursor:pointer; }
+.cart-cerrar:hover { color:var(--text-primary); }
+.cart-items { flex:1; overflow-y:auto; padding:.9rem 1.2rem; }
+.cart-vacio { text-align:center; color:var(--text-secondary); padding:3rem 1rem; font-size:.95rem; }
+.cart-item {
+  display:flex; align-items:center; gap:.8rem; padding:.75rem 0;
+  border-bottom:1px solid var(--border);
+}
+.cart-item .ci-icono { font-size:1.5rem; }
+.cart-item .ci-info { flex:1; min-width:0; }
+.cart-item .ci-nombre { font-weight:600; font-size:.88rem; }
+.cart-item .ci-precio { color:var(--text-secondary); font-size:.78rem; }
+.qty-controls { display:flex; align-items:center; gap:.45rem; }
+.qty-btn {
+  width:25px; height:25px; border-radius:7px; border:1px solid var(--border);
+  background:var(--bg-card); color:var(--text-primary); cursor:pointer; font-weight:700;
+}
+.qty-btn:hover { border-color:var(--accent); }
+.ci-eliminar { background:none; border:none; color:#f87171; cursor:pointer; font-size:1rem; }
+
+/* ===== MÉTODOS DE PAGO EN EL CARRITO ===== */
+.pagos-box { margin-top:.9rem; }
+.pagos-label {
+  font-size:.76rem; font-weight:700; text-transform:uppercase;
+  color:var(--accent); margin-bottom:.5rem; display:block;
+}
+.pagos-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:.42rem; }
+.pago-btn {
+  background:var(--bg-card); border:1px solid var(--border); border-radius:10px;
+  padding:.5rem .55rem; color:var(--text-primary); font-family:inherit;
+  font-size:.78rem; font-weight:600; cursor:pointer; text-align:left;
+  transition:border-color .2s ease, background .2s ease;
+}
+.pago-btn:hover { border-color:rgba(0,240,255,.45); }
+.pago-btn.activo {
+  border-color:var(--accent); background:rgba(0,240,255,.14);
+}
+.pago-btn.wsp-extra {
+  grid-column:span 2; text-align:center;
+  border-color:rgba(37,211,102,.5); background:rgba(37,211,102,.14); color:#4ade80;
+}
+.pago-detalle {
+  margin-top:.7rem; padding:.8rem; border-radius:12px;
+  background:var(--bg-card); border:1px solid var(--border); font-size:.82rem;
+}
+.pago-detalle h4 { color:var(--accent); font-size:.86rem; margin-bottom:.3rem; }
+.pago-detalle p { color:var(--text-secondary); margin-bottom:.4rem; font-size:.8rem; }
+.dato-box {
+  display:flex; justify-content:space-between; align-items:center; gap:.5rem;
+  background:#0a0a12; border:1px solid var(--border); border-radius:8px;
+  padding:.42rem .55rem; font-family:monospace; font-size:.76rem; word-break:break-all;
+}
+.btn-copy {
+  background:rgba(0,240,255,.15); border:1px solid rgba(0,240,255,.35);
+  color:var(--accent); border-radius:6px; padding:.2rem .45rem;
+  font-size:.7rem; font-weight:700; cursor:pointer; flex-shrink:0;
+}
+.qr-box {
+  background:#fff; border-radius:10px; padding:.55rem; text-align:center; margin-top:.4rem;
+}
+.qr-box img { max-width:150px; height:auto; display:block; margin:0 auto; }
+.qr-vacio {
+  color:#0a0a12; font-size:.74rem; font-weight:700;
+  border:2px dashed #94a3b8; border-radius:8px; padding:1.1rem .5rem;
+}
+.btn-gumroad {
+  display:block; text-align:center; text-decoration:none; margin-top:.45rem;
+  padding:.52rem; border-radius:10px; font-weight:700; font-size:.82rem;
+  color:#0a0a12; background:linear-gradient(135deg,var(--accent),var(--accent-purple));
+}
+
+.cart-footer { padding:1rem 1.2rem; border-top:1px solid var(--border); }
+.cart-total {
+  display:flex; justify-content:space-between; font-weight:800; font-size:1.05rem; margin-bottom:.8rem;
+}
+.btn-checkout {
+  width:100%; padding:.78rem; border:none; border-radius:12px; cursor:pointer;
+  font-weight:800; font-size:.92rem; font-family:inherit;
+  color:#0a0a12; background:linear-gradient(135deg,var(--accent),var(--accent-purple));
+}
+.btn-checkout:hover { opacity:.85; }
+
+/* ===== NOTIFICACIÓN (toast) ===== */
+.toast {
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(80px);
+  background:#12121e; border:1px solid var(--accent); border-radius:12px;
+  padding:.7rem 1.3rem; font-weight:600; font-size:.88rem; z-index:60;
+  opacity:0; transition:all .3s ease; pointer-events:none;
+}
+.toast.mostrar { opacity:1; transform:translateX(-50%) translateY(0); }
+
+@media (max-width:480px) {
+  .title { font-size:1.5rem; }
+}
 </style>
 </head>
 <body>
+
+<!-- Imagen de fondo personalizada (controlada desde el panel admin) -->
+<img id="bg-img" alt="">
+
+<!-- Fondo oscuro animado en movimiento -->
+<canvas id="bg-canvas"></canvas>
+
 <div class="content">
   <div class="top-bar">
-    <a href="index.html" class="back-link">← Volver al inicio</a>
-    <span style="color:var(--text-secondary); font-size:.85rem;">Mercado de Scrip</span>
+    <a href="index.html" class="back-link">&larr; Volver al inicio</a>
+    <button class="cart-btn" onclick="toggleCart(true)" title="Ver carrito">
+      &#128722;
+      <span class="cart-count" id="cartCount">0</span>
+    </button>
   </div>
 
-  <h1 class="title">Mercado de Scrip</h1>
-  <p class="subtitle">Sección en construcción — iremos agregando los scripts uno por uno.</p>
+  <h1 class="title" id="tituloPrincipal">Mercado de Scripts</h1>
+  <p class="subtitle" id="subtituloPrincipal"></p>
 
-  <div class="scripts-list" id="lista-scripts">
-    <div class="card">
-      <h3>Próximamente: Primer Scrip</h3>
-      <p>Aquí vamos a ir cargando cada script con su descripción y botón de compra.</p>
-    </div>
+  <!-- Buscador arriba -->
+  <div class="search-wrap">
+    <span class="search-icon">&#128269;</span>
+    <input type="text" id="buscadorInput" class="search-input" placeholder="Buscar script por cualquier letra..." oninput="filtrarProductos()">
+  </div>
+
+  <div class="scripts-list" id="lista-scripts"></div>
+  <div class="ver-mas-wrap" id="verMasWrap" style="display:none;">
+    <button class="btn-ver-mas" id="btnVerMas" onclick="renderMas()">Ver m&aacute;s productos</button>
   </div>
 </div>
+
+<!-- ===== OVERLAY ===== -->
+<div class="overlay" id="overlay" onclick="cerrarTodo()"></div>
+
+<!-- ===== VENTANA DE DETALLE DEL PRODUCTO ===== -->
+<div class="product-modal" id="productModal">
+  <div class="pm-top">
+    <h2><span id="pmIcono">&#9889;</span> <span id="pmNombre"></span></h2>
+    <button class="pm-close" onclick="cerrarProducto()">&times;</button>
+  </div>
+
+  <!-- Video o imagen grande del producto -->
+  <div class="pm-video" id="pmVideo"></div>
+
+  <!-- Descripción larga del script (solo se ve al dar clic) -->
+  <div class="pm-desc">
+    <strong>Descripci&oacute;n del producto</strong>
+    <p id="pmDescripcion"></p>
+  </div>
+
+  <div class="pm-bottom">
+    <div class="pm-precio" id="pmPrecio">$0.00</div>
+    <button class="btn-carrito" style="margin-top:0;" id="pmAddBtn">A&ntilde;adir al carrito &#128722;</button>
+  </div>
+</div>
+
+<!-- ===== PANEL DEL CARRITO ===== -->
+<aside class="cart-panel" id="cartPanel">
+  <div class="cart-header">
+    <h2>&#128722; Tu carrito</h2>
+    <button class="cart-cerrar" onclick="toggleCart(false)">&times;</button>
+  </div>
+  <div class="cart-items">
+    <div id="cartItems"></div>
+
+    <!-- MÉTODOS DE PAGO (generados desde el panel admin) -->
+    <div class="pagos-box" id="pagosBox">
+      <span class="pagos-label">M&eacute;todos de pago disponibles</span>
+      <div class="pagos-grid" id="pagosGrid"></div>
+      <div class="pago-detalle" id="pagoDetalle"></div>
+    </div>
+  </div>
+  <div class="cart-footer">
+    <div class="cart-total"><span>Total:</span><span id="cartTotal">$0.00</span></div>
+    <button class="btn-checkout" onclick="enviarWhatsApp()">&#128242; Comprar / Enviar pedido por WhatsApp</button>
+    <p style="color:var(--text-secondary); font-size:.75rem; text-align:center; margin-top:.7rem;">Despu&eacute;s de pagar, env&iacute;anos el comprobante por WhatsApp para entregarte tu producto.</p>
+  </div>
+</aside>
+
+<!-- ===== NOTIFICACIÓN ===== -->
+<div class="toast" id="toast">&#10003; A&ntilde;adido al carrito</div>
+
+<script>
+/* ============================================================
+   DATOS POR DEFECTO (se usan solo si no existe datos.json
+   ni datos guardados desde el panel admin)
+   ============================================================ */
+const DATOS_DEFAULT = {
+  general: {
+    titulo: 'Mercado de Scripts',
+    subtitulo: 'Sección en construcción — iremos agregando los scripts uno por uno.',
+    whatsapp: '580000000000',
+    moneda: '$'
+  },
+  apariencia: {
+    acento: '#00f0ff',
+    acento2: '#a855f7',
+    colorFondo: '#0a0a12',
+    animacion: true,
+    imagenFondo: ''
+  },
+  productos: [
+    {
+      id: 'primer-scrip',
+      nombre: 'Mi Primer Script',
+      descCorta: 'Aquí va una breve descripción que se ve en la tarjeta del producto.',
+      descripcion: 'Aquí va la descripción COMPLETA de tu script: qué hace, para qué sirve, qué incluye, requisitos, garantía y todo lo que el cliente debe saber antes de comprar.',
+      precio: 10.00,
+      icono: '⚡',
+      imagen: '',
+      video: ''
+    }
+  ],
+  pagos: [
+    { id:'paypal',   nombre:'PayPal',        icono:'🅿️', tipo:'dato', dato:'tucorreo@paypal.com', qr:'', link:'', texto:'Envía el pago al siguiente correo de PayPal:', activo:true },
+    { id:'binance',  nombre:'Binance (Solo QR)', icono:'💲', tipo:'qr', dato:'', qr:'pagoqr-binance.png', link:'', texto:'Escanea este código QR desde tu app de Binance para realizar el pago:', activo:true },
+    { id:'zinli',    nombre:'Zinli',         icono:'💳', tipo:'dato', dato:'tucorreo@zinli.com', qr:'', link:'', texto:'Transfiere a este correo Zinli:', activo:true },
+    { id:'violet',   nombre:'Violet',        icono:'💜', tipo:'dato', dato:'@tuusuario_violet', qr:'', link:'', texto:'Envía tu pago por Violet a:', activo:true },
+    { id:'ubipagos', nombre:'Ubipagos',      icono:'📱', tipo:'dato', dato:'0412-0000000 / V-00.000.000', qr:'', link:'', texto:'Realiza tu pago por Ubipagos con estos datos:', activo:true },
+    { id:'criptos',  nombre:'Criptomonedas (USDT)', icono:'🪙', tipo:'dato', dato:'0x0000000000000000000000000000000000000000', qr:'', link:'', texto:'Envía USDT por la red BEP20 o TRC20 a esta dirección:', activo:true },
+    { id:'gumroad',  nombre:'Gumroad',       icono:'🛍️', tipo:'link', dato:'', qr:'', link:'https://gumroad.com', texto:'Compra directamente desde nuestra tienda oficial en Gumroad:', activo:true },
+    { id:'whatsapp', nombre:'¿Otro método? Escríbenos por WhatsApp', icono:'📲', tipo:'nota', dato:'', qr:'', link:'', texto:'¿Quieres pagar con Pago Móvil, transferencia bancaria, Wally, El Dorado u otro método? Escríbenos directo por WhatsApp para darte más opciones.', activo:true }
+  ]
+};
+
+let DATOS = JSON.parse(JSON.stringify(DATOS_DEFAULT));
+
+/* ============================================================
+   CARGA DE DATOS:
+   1) datos.json (publicado en GitHub junto a esta página)
+   2) datos guardados en este navegador (vista previa del panel)
+   3) datos por defecto de arriba
+   ============================================================ */
+async function cargarDatos() {
+  try {
+    const r = await fetch('datos.json?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('sin datos.json');
+    DATOS = await r.json();
+  } catch (e) {
+    try {
+      const local = localStorage.getItem('mercado-datos');
+      if (local) DATOS = JSON.parse(local);
+    } catch (e2) {}
+  }
+  aplicarApariencia();
+  aplicarGenerales();
+  initFondoAnimado();
+  filtrarProductos();
+  actualizarCarrito();
+  renderPagos();
+}
+
+function aplicarGenerales() {
+  document.title = DATOS.general.titulo + ' | Centro de Servicios Digitales';
+  document.querySelector('.title').textContent = DATOS.general.titulo;
+  document.getElementById('subtituloPrincipal').textContent = DATOS.general.subtitulo;
+}
+
+function aplicarApariencia() {
+  const a = DATOS.apariencia || {};
+  if (a.acento)     document.documentElement.style.setProperty('--accent', a.acento);
+  if (a.acento2)    document.documentElement.style.setProperty('--accent-purple', a.acento2);
+  if (a.colorFondo) document.documentElement.style.setProperty('--bg-body', a.colorFondo);
+  const img = document.getElementById('bg-img');
+  if (a.imagenFondo) {
+    img.src = a.imagenFondo;
+    img.style.display = 'block';
+  } else {
+    img.style.display = 'none';
+  }
+}
+
+/* ============================================================
+   FONDO OSCURO ANIMADO EN MOVIMIENTO (Partículas + Conexiones)
+   ============================================================ */
+function initFondoAnimado() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let w, h, particulas;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const cantidad = Math.min(65, Math.floor((w * h) / 18000));
+  particulas = Array.from({ length: cantidad }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    vx: (Math.random() - .5) * .45,
+    vy: (Math.random() - .5) * .45,
+    r: Math.random() * 1.8 + .8,
+    color: Math.random() > .5 ? '0, 240, 255' : '168, 85, 247'
+  }));
+
+  function animar() {
+    if (DATOS.apariencia && DATOS.apariencia.animacion === false) {
+      ctx.clearRect(0, 0, w, h);
+      return;
+    }
+    ctx.clearRect(0, 0, w, h);
+
+    const grad = ctx.createRadialGradient(w*.25, h*.2, 20, w*.5, h*.5, Math.max(w,h)*.8);
+    grad.addColorStop(0, 'rgba(0, 240, 255, 0.04)');
+    grad.addColorStop(.5, 'rgba(168, 85, 247, 0.03)');
+    grad.addColorStop(1, 'rgba(10, 10, 18, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < particulas.length; i++) {
+      const p = particulas[i];
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > w) p.vx *= -1;
+      if (p.y < 0 || p.y > h) p.vy *= -1;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(${p.color}, 0.55)`;
+      ctx.fill();
+
+      for (let j = i+1; j < particulas.length; j++) {
+        const p2 = particulas[j];
+        const dist = Math.hypot(p.x-p2.x, p.y-p2.y);
+        if (dist < 130) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.strokeStyle = `rgba(0, 240, 255, ${(1-dist/130)*.14})`;
+          ctx.lineWidth = .8;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(animar);
+  }
+  animar();
+}
+
+/* ============================================================
+   PRODUCTOS — Buscador + Paginación (listo para miles de productos)
+   ============================================================ */
+const POR_PAGINA = 24;
+let resultados = [];
+let mostrados = 0;
+
+function findProd(id) {
+  return (DATOS.productos || []).find(x => x.id === id);
+}
+
+function filtrarProductos() {
+  const texto = (document.getElementById('buscadorInput').value || '').toLowerCase().trim();
+  resultados = (DATOS.productos || []).filter(p =>
+    (p.nombre || '').toLowerCase().includes(texto) ||
+    (p.descCorta || '').toLowerCase().includes(texto) ||
+    (p.descripcion || '').toLowerCase().includes(texto)
+  );
+  mostrados = 0;
+  document.getElementById('lista-scripts').innerHTML = '';
+  renderMas();
+}
+
+function renderMas() {
+  const cont = document.getElementById('lista-scripts');
+  const slice = resultados.slice(mostrados, mostrados + POR_PAGINA);
+  mostrados += slice.length;
+
+  if (resultados.length === 0) {
+    cont.innerHTML = '<p style="text-align:center; color:var(--text-secondary); grid-column:1/-1; padding:2rem;">No se encontraron productos con esa b&uacute;squeda.</p>';
+    document.getElementById('verMasWrap').style.display = 'none';
+    return;
+  }
+
+  const html = slice.map(p => {
+    const corta = (p.descCorta || p.descripcion || '').slice(0, 90);
+    const media = p.imagen
+      ? `<img class="card-img" src="${p.imagen}" alt="" loading="lazy">`
+      : `<div class="icono">${p.icono || '&#9889;'}</div>`;
+    return `
+    <div class="card" onclick="abrirProducto('${p.id}')">
+      ${media}
+      <h3>${p.nombre}</h3>
+      <p>${corta}${(p.descCorta || p.descripcion || '').length > 90 ? '...' : ''}</p>
+      <div class="precio">${formatoPrecio(p.precio)}</div>
+    </div>`;
+  }).join('');
+
+  cont.insertAdjacentHTML('beforeend', html);
+
+  const restan = resultados.length - mostrados;
+  const wrap = document.getElementById('verMasWrap');
+  if (restan > 0) {
+    wrap.style.display = 'block';
+    document.getElementById('btnVerMas').textContent = `Ver m\u00e1s productos (${restan} restantes)`;
+  } else {
+    wrap.style.display = 'none';
+  }
+}
+
+/* --- Ventana de detalle del producto --- */
+function abrirProducto(id) {
+  const p = findProd(id);
+  if (!p) return;
+
+  document.getElementById('pmIcono').textContent = p.icono || '\u26A1';
+  document.getElementById('pmNombre').textContent = p.nombre;
+  document.getElementById('pmDescripcion').textContent = p.descripcion || p.descCorta || '';
+  document.getElementById('pmPrecio').textContent = formatoPrecio(p.precio);
+
+  const mediaCont = document.getElementById('pmVideo');
+  if (p.video && p.video.trim() !== '') {
+    if (p.video.includes('youtube.com') || p.video.includes('youtu.be')) {
+      mediaCont.innerHTML = `<iframe src="${p.video}" allowfullscreen></iframe>`;
+    } else {
+      mediaCont.innerHTML = `<video src="${p.video}" controls></video>`;
+    }
+  } else if (p.imagen && p.imagen.trim() !== '') {
+    mediaCont.innerHTML = `<img src="${p.imagen}" alt="">`;
+  } else {
+    mediaCont.innerHTML = '<span style="font-size:3rem;">' + (p.icono || '\u26A1') + '</span>';
+  }
+
+  document.getElementById('pmAddBtn').onclick = function() {
+    addToCart(p.id);
+    cerrarProducto();
+  };
+
+  document.getElementById('overlay').classList.add('abierto');
+  document.getElementById('productModal').classList.add('abierto');
+}
+
+function cerrarProducto() {
+  document.getElementById('productModal').classList.remove('abierto');
+  if (!document.getElementById('cartPanel').classList.contains('abierto')) {
+    document.getElementById('overlay').classList.remove('abierto');
+  }
+}
+
+function cerrarTodo() {
+  document.getElementById('productModal').classList.remove('abierto');
+  document.getElementById('cartPanel').classList.remove('abierto');
+  document.getElementById('overlay').classList.remove('abierto');
+}
+
+/* ============================================================
+   CARRITO
+   ============================================================ */
+let carrito = {};
+try { carrito = JSON.parse(localStorage.getItem('mercado-scrip-cart') || '{}'); } catch(e) {}
+let pagoActual = null;
+
+function guardarCarrito() {
+  localStorage.setItem('mercado-scrip-cart', JSON.stringify(carrito));
+}
+
+function formatoPrecio(n) {
+  return (DATOS.general.moneda || '$') + Number(n || 0).toFixed(2);
+}
+
+function addToCart(id) {
+  carrito[id] = (carrito[id] || 0) + 1;
+  guardarCarrito();
+  actualizarCarrito();
+  mostrarToast('\u2713 A\u00f1adido al carrito');
+}
+
+function cambiarCantidad(id, delta) {
+  carrito[id] = (carrito[id] || 0) + delta;
+  if (carrito[id] <= 0) delete carrito[id];
+  guardarCarrito();
+  actualizarCarrito();
+}
+
+function eliminarItem(id) {
+  delete carrito[id];
+  guardarCarrito();
+  actualizarCarrito();
+}
+
+function actualizarCarrito() {
+  Object.keys(carrito).forEach(id => { if (!findProd(id)) delete carrito[id]; });
+  guardarCarrito();
+
+  const items = Object.entries(carrito);
+  const totalCantidad = items.reduce((s, [, q]) => s + q, 0);
+
+  const badge = document.getElementById('cartCount');
+  badge.textContent = totalCantidad;
+  badge.style.display = totalCantidad > 0 ? 'flex' : 'none';
+
+  const cont = document.getElementById('cartItems');
+
+  if (items.length === 0) {
+    cont.innerHTML = '<p class="cart-vacio">Tu carrito est\u00e1 vac\u00edo \uD83D\uDED2<br>Agrega un producto para empezar.</p>';
+    document.getElementById('cartTotal').textContent = formatoPrecio(0);
+    renderDetallePago();
+    return;
+  }
+
+  let total = 0;
+  cont.innerHTML = items.map(([id, qty]) => {
+    const p = findProd(id);
+    if (!p) return '';
+    total += p.precio * qty;
+    return `
+      <div class="cart-item">
+        <span class="ci-icono">${p.icono || '\u26A1'}</span>
+        <div class="ci-info">
+          <div class="ci-nombre">${p.nombre}</div>
+          <div class="ci-precio">${formatoPrecio(p.precio)} c/u</div>
+        </div>
+        <div class="qty-controls">
+          <button class="qty-btn" onclick="cambiarCantidad('${id}', -1)">\u2212</button>
+          <span>${qty}</span>
+          <button class="qty-btn" onclick="cambiarCantidad('${id}', 1)">+</button>
+        </div>
+        <button class="ci-eliminar" onclick="eliminarItem('${id}')" title="Quitar">\uD83D\uDDD1\uFE0F</button>
+      </div>`;
+  }).join('');
+
+  document.getElementById('cartTotal').textContent = formatoPrecio(total);
+  renderDetallePago();
+}
+
+/* ============================================================
+   MÉTODOS DE PAGO (generados desde datos.json / panel admin)
+   ============================================================ */
+function renderPagos() {
+  const activos = (DATOS.pagos || []).filter(p => p.activo);
+  const grid = document.getElementById('pagosGrid');
+  const box = document.getElementById('pagosBox');
+
+  if (activos.length === 0) {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+
+  if (!activos.some(p => p.id === pagoActual)) pagoActual = activos[0].id;
+
+  grid.innerHTML = activos.map(p => `
+    <button class="pago-btn ${p.tipo === 'nota' ? 'wsp-extra' : ''} ${p.id === pagoActual ? 'activo' : ''}"
+            data-m="${p.id}" onclick="elegirPago('${p.id}')">${p.icono || '\uD83D\uDCB3'} ${p.nombre}</button>
+  `).join('');
+
+  renderDetallePago();
+}
+
+function elegirPago(m) {
+  pagoActual = m;
+  document.querySelectorAll('.pago-btn').forEach(b => {
+    b.classList.toggle('activo', b.dataset.m === m);
+  });
+  renderDetallePago();
+}
+
+function renderDetallePago() {
+  const info = (DATOS.pagos || []).find(x => x.id === pagoActual);
+  const box = document.getElementById('pagoDetalle');
+  if (!info) { box.innerHTML = ''; return; }
+
+  let html = `<h4>${info.icono || ''} ${info.nombre}</h4>`;
+  if (info.texto) html += `<p>${info.texto}</p>`;
+
+  if (info.tipo === 'dato' && info.dato) {
+    html += `
+      <div class="dato-box">
+        <span>${info.dato}</span>
+        <button class="btn-copy" onclick="copiarDato('${info.dato.replace(/'/g, '')}')">Copiar</button>
+      </div>`;
+  }
+
+  if (info.tipo === 'qr') {
+    if (info.qr) {
+      html += `<div class="qr-box"><img src="${info.qr}" alt="QR ${info.nombre}"></div>`;
+    } else {
+      html += `<div class="qr-box"><div class="qr-vacio">[QR no configurado todav\u00eda]</div></div>`;
+    }
+  }
+
+  if (info.tipo === 'link' && info.link) {
+    html += `<a href="${info.link}" target="_blank" class="btn-gumroad">Ir a pagar &rarr;</a>`;
+  }
+
+  box.innerHTML = html;
+}
+
+function copiarDato(txt) {
+  navigator.clipboard.writeText(txt);
+  mostrarToast('\uD83D\uDCCB Copiado');
+}
+
+/* --- Abrir / cerrar panel carrito --- */
+function toggleCart(abrir) {
+  if (abrir) {
+    document.getElementById('productModal').classList.remove('abierto');
+    document.getElementById('cartPanel').classList.add('abierto');
+    document.getElementById('overlay').classList.add('abierto');
+  } else {
+    cerrarTodo();
+  }
+}
+
+/* --- Notificación --- */
+let toastTimer;
+function mostrarToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('mostrar');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('mostrar'), 2000);
+}
+
+/* --- Resumen y envío por WhatsApp --- */
+function resumenPedido() {
+  let total = 0;
+  const lineas = Object.entries(carrito).map(([id, qty]) => {
+    const p = findProd(id);
+    if (!p) return '';
+    total += p.precio * qty;
+    return `${qty}x ${p.nombre} \u2014 ${formatoPrecio(p.precio * qty)}`;
+  }).filter(Boolean);
+  return { lineas, total };
+}
+
+function enviarWhatsApp() {
+  if (Object.keys(carrito).length === 0) {
+    mostrarToast('Tu carrito est\u00e1 vac\u00edo');
+    return;
+  }
+  const { lineas, total } = resumenPedido();
+  const metodo = (DATOS.pagos || []).find(x => x.id === pagoActual);
+  const metodoNombre = metodo ? metodo.nombre : 'No especificado';
+  const nota = metodo && metodo.tipo === 'nota'
+    ? 'Quiero ampliar m\u00e1s m\u00e9todos de pago disponibles.'
+    : '(Adjunto comprobante de pago)';
+
+  const mensaje = `Hola \uD83D\uDC4B, hice un pedido en ${DATOS.general.titulo}:\n\n${lineas.join('\n')}\n\nTotal: ${formatoPrecio(total)}\nM\u00e9todo de pago: ${metodoNombre}\n\n${nota}`;
+  window.open(`https://wa.me/${DATOS.general.whatsapp}?text=${encodeURIComponent(mensaje)}`, '_blank');
+}
+
+/* --- Arranque --- */
+cargarDatos();
+</script>
 </body>
 </html>
