@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -132,6 +133,18 @@ body {
   color:#0a0a12; font-size:.72rem; font-weight:800; display:none;
   align-items:center; justify-content:center; padding:0 5px;
 }
+
+/* ===== BOTÓN FLOTANTE DE WHATSAPP ===== */
+.wsp-float {
+  position:fixed; bottom:20px; left:20px; z-index:45;
+  width:56px; height:56px; border-radius:50%;
+  background:#25d366; display:flex; align-items:center; justify-content:center;
+  box-shadow:0 6px 22px rgba(37,211,102,.45);
+  transition:transform .15s ease;
+  text-decoration:none;
+}
+.wsp-float:hover { transform:scale(1.08); }
+.wsp-float svg { width:30px; height:30px; fill:#fff; }
 
 /* ===== VER MÁS ===== */
 .ver-mas-wrap { text-align:center; margin-top:1.6rem; }
@@ -329,7 +342,7 @@ body {
   <!-- Buscador arriba -->
   <div class="search-wrap">
     <span class="search-icon">&#128269;</span>
-    <input type="text" id="buscadorInput" class="search-input" placeholder="Buscar script por cualquier letra..." oninput="filtrarProductos()">
+    <input type="text" id="buscadorInput" class="search-input" placeholder="Buscar script por cualquier letra..." oninput="onBuscar()">
   </div>
 
   <div class="scripts-list" id="lista-scripts"></div>
@@ -337,6 +350,11 @@ body {
     <button class="btn-ver-mas" id="btnVerMas" onclick="renderMas()">Ver m&aacute;s productos</button>
   </div>
 </div>
+
+<!-- ===== BOTÓN FLOTANTE DE WHATSAPP ===== -->
+<a class="wsp-float" id="wspFloat" href="#" target="_blank" rel="noopener" title="Escr&iacute;benos por WhatsApp">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.3 7L4 29l7.3-2.2c1.9 1 4 1.6 6.2 1.6h.1c6.6 0 12-5.3 12-11.9S22.6 3 16 3zm0 21.8h-.1c-2 0-3.9-.5-5.5-1.5l-.4-.2-4.3 1.3 1.3-4.2-.3-.4c-1.1-1.7-1.7-3.7-1.7-5.7 0-5.5 4.5-9.9 10-9.9s9.9 4.5 9.9 9.9-4.4 9.7-9.9 9.7zm5.4-7.4c-.3-.2-1.7-.9-2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.2-.5-2.4-1.5-.9-.8-1.5-1.8-1.6-2.1-.2-.3 0-.5.1-.6l.5-.6c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.1-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.2-.3-.3-.6-.4z"/></svg>
+</a>
 
 <!-- ===== OVERLAY ===== -->
 <div class="overlay" id="overlay" onclick="cerrarTodo()"></div>
@@ -391,8 +409,8 @@ body {
 
 <script>
 /* ============================================================
-   DATOS POR DEFECTO (se usan solo si no existe datos.json
-   ni datos guardados desde el panel admin)
+   DATOS POR DEFECTO (se usan solo si no existe datos.json /
+   datos.js ni datos guardados desde el panel admin)
    ============================================================ */
 const DATOS_DEFAULT = {
   general: {
@@ -433,24 +451,58 @@ const DATOS_DEFAULT = {
 };
 
 let DATOS = JSON.parse(JSON.stringify(DATOS_DEFAULT));
+let prodMap = new Map(); /* id -> producto (rápido incluso con 50.000 productos) */
 
 /* ============================================================
-   CARGA DE DATOS:
-   1) datos.json (publicado en GitHub junto a esta página)
-   2) datos guardados en este navegador (vista previa del panel)
-   3) datos por defecto de arriba
+   CARGA DE DATOS (en orden de prioridad):
+   1) datos.json  — cuando la página se sirve por internet/GitHub
+   2) datos.js    — cuando abres la página con DOBLE CLIC (file://),
+                    porque el navegador bloquea fetch() de archivos locales
+   3) vista previa guardada por el panel admin (localStorage)
+   4) datos por defecto de arriba
    ============================================================ */
+function cargarDatosJS() {
+  return new Promise(res => {
+    const s = document.createElement('script');
+    s.src = 'datos.js' + (location.protocol.indexOf('http') === 0 ? '?ts=' + Date.now() : '');
+    s.onload = () => res({ datos: window.MERCADO_DATOS || null, ts: Number(window.MERCADO_DATOS_TS) || 0 });
+    s.onerror = () => res(null);
+    document.head.appendChild(s);
+  });
+}
+
 async function cargarDatos() {
   try {
+    if (location.protocol.indexOf('http') !== 0) throw new Error('file:// — se usará datos.js');
     const r = await fetch('datos.json?ts=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('sin datos.json');
-    DATOS = await r.json();
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j || typeof j !== 'object') throw new Error('datos.json inválido');
+    DATOS = j;
   } catch (e) {
+    /* datos.js (funciona con doble clic) vs vista previa del panel: gana el más nuevo */
+    const js = await cargarDatosJS();
+    let local = null, localTs = 0;
     try {
-      const local = localStorage.getItem('mercado-datos');
-      if (local) DATOS = JSON.parse(local);
+      const l = localStorage.getItem('mercado-datos');
+      if (l) { local = JSON.parse(l); localTs = Number(localStorage.getItem('mercado-datos-ts')) || 0; }
     } catch (e2) {}
+    if (js && js.datos && js.ts >= localTs) {
+      DATOS = js.datos;
+    } else if (local) {
+      DATOS = local;
+    }
   }
+
+  /* Completar campos faltantes con los valores por defecto (robusto) */
+  DATOS.general    = Object.assign({}, DATOS_DEFAULT.general, DATOS.general || {});
+  DATOS.apariencia = Object.assign({}, DATOS_DEFAULT.apariencia, DATOS.apariencia || {});
+  if (!Array.isArray(DATOS.productos)) DATOS.productos = [];
+  if (!Array.isArray(DATOS.pagos) || DATOS.pagos.length === 0) {
+    DATOS.pagos = JSON.parse(JSON.stringify(DATOS_DEFAULT.pagos));
+  }
+
+  construirMapa();
   aplicarApariencia();
   aplicarGenerales();
   initFondoAnimado();
@@ -459,28 +511,59 @@ async function cargarDatos() {
   renderPagos();
 }
 
-function aplicarGenerales() {
-  document.title = DATOS.general.titulo + ' | Centro de Servicios Digitales';
-  document.querySelector('.title').textContent = DATOS.general.titulo;
-  document.getElementById('subtituloPrincipal').textContent = DATOS.general.subtitulo;
+function construirMapa() {
+  prodMap = new Map();
+  for (const p of DATOS.productos) {
+    if (p && p.id !== undefined) prodMap.set(String(p.id), p);
+  }
 }
+
+function aplicarGenerales() {
+  document.title = (DATOS.general.titulo || 'Mercado de Scripts') + ' | Centro de Servicios Digitales';
+  document.querySelector('.title').textContent = DATOS.general.titulo || 'Mercado de Scripts';
+  document.getElementById('subtituloPrincipal').textContent = DATOS.general.subtitulo || '';
+
+  /* Botón flotante de WhatsApp (el número se configura en el panel admin → General) */
+  const num = String(DATOS.general.whatsapp || '').replace(/[^0-9]/g, '');
+  const msg = encodeURIComponent('Hola 👋, vengo de ' + (DATOS.general.titulo || 'tu tienda') + '. Quiero más información.');
+  document.getElementById('wspFloat').href = num ? ('https://wa.me/' + num + '?text=' + msg) : '#';
+}
+
+/* Convierte #rrggbb a "r, g, b" para usar en el canvas */
+function hexARgb(hex, def) {
+  try {
+    hex = String(hex || '').trim();
+    if (hex[0] === '#') hex = hex.slice(1);
+    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+    const n = parseInt(hex, 16);
+    if (isNaN(n)) return def;
+    return ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+  } catch (e) { return def; }
+}
+let rgbAcento  = '0, 240, 255';
+let rgbAcento2 = '168, 85, 247';
 
 function aplicarApariencia() {
   const a = DATOS.apariencia || {};
   if (a.acento)     document.documentElement.style.setProperty('--accent', a.acento);
   if (a.acento2)    document.documentElement.style.setProperty('--accent-purple', a.acento2);
   if (a.colorFondo) document.documentElement.style.setProperty('--bg-body', a.colorFondo);
+  rgbAcento  = hexARgb(a.acento,  '0, 240, 255');
+  rgbAcento2 = hexARgb(a.acento2, '168, 85, 247');
   const img = document.getElementById('bg-img');
   if (a.imagenFondo) {
     img.src = a.imagenFondo;
     img.style.display = 'block';
+    img.onerror = function () { this.style.display = 'none'; };
   } else {
+    img.removeAttribute('src');
     img.style.display = 'none';
   }
 }
 
 /* ============================================================
    FONDO OSCURO ANIMADO EN MOVIMIENTO (Partículas + Conexiones)
+   Ahora usa LOS COLORES configurados en el panel admin.
    ============================================================ */
 function initFondoAnimado() {
   const canvas = document.getElementById('bg-canvas');
@@ -501,19 +584,17 @@ function initFondoAnimado() {
     vx: (Math.random() - .5) * .45,
     vy: (Math.random() - .5) * .45,
     r: Math.random() * 1.8 + .8,
-    color: Math.random() > .5 ? '0, 240, 255' : '168, 85, 247'
+    color: Math.random() > .5 ? 1 : 2
   }));
 
   function animar() {
-    if (DATOS.apariencia && DATOS.apariencia.animacion === false) {
-      ctx.clearRect(0, 0, w, h);
-      return;
-    }
+    requestAnimationFrame(animar);
     ctx.clearRect(0, 0, w, h);
+    if (DATOS.apariencia && DATOS.apariencia.animacion === false) return;
 
     const grad = ctx.createRadialGradient(w*.25, h*.2, 20, w*.5, h*.5, Math.max(w,h)*.8);
-    grad.addColorStop(0, 'rgba(0, 240, 255, 0.04)');
-    grad.addColorStop(.5, 'rgba(168, 85, 247, 0.03)');
+    grad.addColorStop(0, 'rgba(' + rgbAcento + ', 0.04)');
+    grad.addColorStop(.5, 'rgba(' + rgbAcento2 + ', 0.03)');
     grad.addColorStop(1, 'rgba(10, 10, 18, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
@@ -526,7 +607,7 @@ function initFondoAnimado() {
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
-      ctx.fillStyle = `rgba(${p.color}, 0.55)`;
+      ctx.fillStyle = 'rgba(' + (p.color === 1 ? rgbAcento : rgbAcento2) + ', 0.55)';
       ctx.fill();
 
       for (let j = i+1; j < particulas.length; j++) {
@@ -536,15 +617,44 @@ function initFondoAnimado() {
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p2.x, p2.y);
-          ctx.strokeStyle = `rgba(0, 240, 255, ${(1-dist/130)*.14})`;
+          ctx.strokeStyle = 'rgba(' + rgbAcento + ', ' + ((1-dist/130)*.14).toFixed(3) + ')';
           ctx.lineWidth = .8;
           ctx.stroke();
         }
       }
     }
-    requestAnimationFrame(animar);
   }
   animar();
+}
+
+/* ============================================================
+   PRECIOS — parseo robusto y suma exacta en centavos
+   (evita errores de decimales como 10.300000000000001)
+   ============================================================ */
+function precioNumero(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v == null ? '' : v).trim().replace(/[^0-9.,-]/g, '');
+  if (!s) return 0;
+  const iC = s.lastIndexOf(','), iP = s.lastIndexOf('.');
+  if (iC !== -1 && iP !== -1) {
+    if (iC > iP) s = s.replace(/\./g, '').replace(',', '.'); /* 1.234,56 → 1234.56 */
+    else s = s.replace(/,/g, '');                            /* 1,234.56 → 1234.56 */
+  } else if (iC !== -1) {
+    s = s.replace(',', '.');                                 /* 10,50 → 10.50 */
+  }
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function centavos(v) { return Math.round(precioNumero(v) * 100); }
+function formatoPrecio(v) {
+  return (DATOS.general.moneda || '$') + (centavos(v) / 100).toFixed(2);
+}
+
+/* Escapado HTML para que nombres/descripciones con símbolos no rompan la página */
+function esc(t) {
+  return String(t == null ? '' : t)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /* ============================================================
@@ -553,18 +663,25 @@ function initFondoAnimado() {
 const POR_PAGINA = 24;
 let resultados = [];
 let mostrados = 0;
+let buscarTimer = null;
 
 function findProd(id) {
-  return (DATOS.productos || []).find(x => x.id === id);
+  return prodMap.get(String(id)) || (DATOS.productos || []).find(x => String(x.id) === String(id));
+}
+
+function onBuscar() {
+  clearTimeout(buscarTimer);
+  buscarTimer = setTimeout(filtrarProductos, 200);
 }
 
 function filtrarProductos() {
   const texto = (document.getElementById('buscadorInput').value || '').toLowerCase().trim();
-  resultados = (DATOS.productos || []).filter(p =>
-    (p.nombre || '').toLowerCase().includes(texto) ||
-    (p.descCorta || '').toLowerCase().includes(texto) ||
-    (p.descripcion || '').toLowerCase().includes(texto)
-  );
+  resultados = texto
+    ? (DATOS.productos || []).filter(p =>
+        (p.nombre || '').toLowerCase().includes(texto) ||
+        (p.descCorta || '').toLowerCase().includes(texto) ||
+        (p.descripcion || '').toLowerCase().includes(texto))
+    : (DATOS.productos || []).slice();
   mostrados = 0;
   document.getElementById('lista-scripts').innerHTML = '';
   renderMas();
@@ -582,17 +699,21 @@ function renderMas() {
   }
 
   const html = slice.map(p => {
-    const corta = (p.descCorta || p.descripcion || '').slice(0, 90);
+    const completa = String(p.descCorta || p.descripcion || '');
+    const corta = completa.slice(0, 90);
+    /* Si la imagen no carga, se oculta y muestra el icono automáticamente */
     const media = p.imagen
-      ? `<img class="card-img" src="${p.imagen}" alt="" loading="lazy">`
-      : `<div class="icono">${p.icono || '&#9889;'}</div>`;
-    return `
-    <div class="card" onclick="abrirProducto('${p.id}')">
-      ${media}
-      <h3>${p.nombre}</h3>
-      <p>${corta}${(p.descCorta || p.descripcion || '').length > 90 ? '...' : ''}</p>
-      <div class="precio">${formatoPrecio(p.precio)}</div>
-    </div>`;
+      ? '<img class="card-img" src="' + esc(p.imagen) + '" alt="" loading="lazy" ' +
+        'onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'block\';">' +
+        '<div class="icono" style="display:none;">' + esc(p.icono || '⚡') + '</div>'
+      : '<div class="icono">' + esc(p.icono || '⚡') + '</div>';
+    return '' +
+    '<div class="card" data-id="' + esc(p.id) + '">' +
+      media +
+      '<h3>' + esc(p.nombre) + '</h3>' +
+      '<p>' + esc(corta) + (completa.length > 90 ? '...' : '') + '</p>' +
+      '<div class="precio">' + formatoPrecio(p.precio) + '</div>' +
+    '</div>';
   }).join('');
 
   cont.insertAdjacentHTML('beforeend', html);
@@ -601,10 +722,29 @@ function renderMas() {
   const wrap = document.getElementById('verMasWrap');
   if (restan > 0) {
     wrap.style.display = 'block';
-    document.getElementById('btnVerMas').textContent = `Ver m\u00e1s productos (${restan} restantes)`;
+    document.getElementById('btnVerMas').textContent = 'Ver m\u00e1s productos (' + restan + ' restantes)';
   } else {
     wrap.style.display = 'none';
   }
+}
+
+/* Clic en tarjeta → abrir producto (por delegación, sin inline onclick) */
+document.getElementById('lista-scripts').addEventListener('click', function (ev) {
+  const card = ev.target.closest('.card');
+  if (card) abrirProducto(card.dataset.id);
+});
+
+/* Convierte links de YouTube al formato "embed" para que el video SÍ se vea */
+function normalizarVideo(u) {
+  try {
+    u = String(u || '').trim();
+    let m;
+    if ((m = u.match(/youtube\.com\/watch\?[^#]*v=([\w-]{6,})/)))  return 'https://www.youtube.com/embed/' + m[1];
+    if ((m = u.match(/youtu\.be\/([\w-]{6,})/)))                   return 'https://www.youtube.com/embed/' + m[1];
+    if ((m = u.match(/youtube\.com\/shorts\/([\w-]{6,})/)))        return 'https://www.youtube.com/embed/' + m[1];
+    if (/youtube\.com\/embed\//.test(u))                           return u;
+  } catch (e) {}
+  return u;
 }
 
 /* --- Ventana de detalle del producto --- */
@@ -613,21 +753,22 @@ function abrirProducto(id) {
   if (!p) return;
 
   document.getElementById('pmIcono').textContent = p.icono || '\u26A1';
-  document.getElementById('pmNombre').textContent = p.nombre;
+  document.getElementById('pmNombre').textContent = p.nombre || '';
   document.getElementById('pmDescripcion').textContent = p.descripcion || p.descCorta || '';
   document.getElementById('pmPrecio').textContent = formatoPrecio(p.precio);
 
   const mediaCont = document.getElementById('pmVideo');
-  if (p.video && p.video.trim() !== '') {
-    if (p.video.includes('youtube.com') || p.video.includes('youtu.be')) {
-      mediaCont.innerHTML = `<iframe src="${p.video}" allowfullscreen></iframe>`;
+  const video = String(p.video || '').trim();
+  if (video) {
+    if (/youtube\.com|youtu\.be/i.test(video)) {
+      mediaCont.innerHTML = '<iframe src="' + esc(normalizarVideo(video)) + '" allowfullscreen></iframe>';
     } else {
-      mediaCont.innerHTML = `<video src="${p.video}" controls></video>`;
+      mediaCont.innerHTML = '<video src="' + esc(video) + '" controls></video>';
     }
-  } else if (p.imagen && p.imagen.trim() !== '') {
-    mediaCont.innerHTML = `<img src="${p.imagen}" alt="">`;
+  } else if (String(p.imagen || '').trim()) {
+    mediaCont.innerHTML = '<img src="' + esc(p.imagen) + '" alt="" onerror="this.outerHTML=\'<span style=&quot;font-size:3rem;&quot;>' + esc(p.icono || '⚡') + '</span>\'">';
   } else {
-    mediaCont.innerHTML = '<span style="font-size:3rem;">' + (p.icono || '\u26A1') + '</span>';
+    mediaCont.innerHTML = '<span style="font-size:3rem;">' + esc(p.icono || '⚡') + '</span>';
   }
 
   document.getElementById('pmAddBtn').onclick = function() {
@@ -653,36 +794,35 @@ function cerrarTodo() {
 }
 
 /* ============================================================
-   CARRITO
+   CARRITO — suma exacta en centavos
    ============================================================ */
 let carrito = {};
-try { carrito = JSON.parse(localStorage.getItem('mercado-scrip-cart') || '{}'); } catch(e) {}
+try { carrito = JSON.parse(localStorage.getItem('mercado-scrip-cart') || '{}'); } catch(e) { carrito = {}; }
+if (!carrito || typeof carrito !== 'object' || Array.isArray(carrito)) carrito = {};
 let pagoActual = null;
 
 function guardarCarrito() {
-  localStorage.setItem('mercado-scrip-cart', JSON.stringify(carrito));
-}
-
-function formatoPrecio(n) {
-  return (DATOS.general.moneda || '$') + Number(n || 0).toFixed(2);
+  try { localStorage.setItem('mercado-scrip-cart', JSON.stringify(carrito)); } catch(e) {}
 }
 
 function addToCart(id) {
-  carrito[id] = (carrito[id] || 0) + 1;
+  id = String(id);
+  carrito[id] = Math.max(1, (parseInt(carrito[id], 10) || 0) + 1);
   guardarCarrito();
   actualizarCarrito();
   mostrarToast('\u2713 A\u00f1adido al carrito');
 }
 
 function cambiarCantidad(id, delta) {
-  carrito[id] = (carrito[id] || 0) + delta;
+  id = String(id);
+  carrito[id] = (parseInt(carrito[id], 10) || 0) + delta;
   if (carrito[id] <= 0) delete carrito[id];
   guardarCarrito();
   actualizarCarrito();
 }
 
 function eliminarItem(id) {
-  delete carrito[id];
+  delete carrito[String(id)];
   guardarCarrito();
   actualizarCarrito();
 }
@@ -692,7 +832,7 @@ function actualizarCarrito() {
   guardarCarrito();
 
   const items = Object.entries(carrito);
-  const totalCantidad = items.reduce((s, [, q]) => s + q, 0);
+  const totalCantidad = items.reduce((s, [, q]) => s + (parseInt(q, 10) || 0), 0);
 
   const badge = document.getElementById('cartCount');
   badge.textContent = totalCantidad;
@@ -707,28 +847,36 @@ function actualizarCarrito() {
     return;
   }
 
-  let total = 0;
+  let totalCent = 0;
   cont.innerHTML = items.map(([id, qty]) => {
     const p = findProd(id);
     if (!p) return '';
-    total += p.precio * qty;
-    return `
-      <div class="cart-item">
-        <span class="ci-icono">${p.icono || '\u26A1'}</span>
-        <div class="ci-info">
-          <div class="ci-nombre">${p.nombre}</div>
-          <div class="ci-precio">${formatoPrecio(p.precio)} c/u</div>
-        </div>
-        <div class="qty-controls">
-          <button class="qty-btn" onclick="cambiarCantidad('${id}', -1)">\u2212</button>
-          <span>${qty}</span>
-          <button class="qty-btn" onclick="cambiarCantidad('${id}', 1)">+</button>
-        </div>
-        <button class="ci-eliminar" onclick="eliminarItem('${id}')" title="Quitar">\uD83D\uDDD1\uFE0F</button>
-      </div>`;
+    const q = parseInt(qty, 10) || 0;
+    totalCent += centavos(p.precio) * q;
+    return '' +
+      '<div class="cart-item">' +
+        '<span class="ci-icono">' + esc(p.icono || '\u26A1') + '</span>' +
+        '<div class="ci-info">' +
+          '<div class="ci-nombre">' + esc(p.nombre) + '</div>' +
+          '<div class="ci-precio">' + formatoPrecio(p.precio) + ' c/u</div>' +
+        '</div>' +
+        '<div class="qty-controls">' +
+          '<button class="qty-btn" data-id="' + esc(id) + '" data-d="-1">\u2212</button>' +
+          '<span>' + q + '</span>' +
+          '<button class="qty-btn" data-id="' + esc(id) + '" data-d="1">+</button>' +
+        '</div>' +
+        '<button class="ci-eliminar" data-del="' + esc(id) + '" title="Quitar">\uD83D\uDDD1\uFE0F</button>' +
+      '</div>';
   }).join('');
 
-  document.getElementById('cartTotal').textContent = formatoPrecio(total);
+  cont.querySelectorAll('.qty-btn').forEach(b => b.addEventListener('click', function () {
+    cambiarCantidad(this.dataset.id, parseInt(this.dataset.d, 10));
+  }));
+  cont.querySelectorAll('.ci-eliminar').forEach(b => b.addEventListener('click', function () {
+    eliminarItem(this.dataset.del);
+  }));
+
+  document.getElementById('cartTotal').textContent = formatoPrecio(totalCent / 100);
   renderDetallePago();
 }
 
@@ -748,10 +896,14 @@ function renderPagos() {
 
   if (!activos.some(p => p.id === pagoActual)) pagoActual = activos[0].id;
 
-  grid.innerHTML = activos.map(p => `
-    <button class="pago-btn ${p.tipo === 'nota' ? 'wsp-extra' : ''} ${p.id === pagoActual ? 'activo' : ''}"
-            data-m="${p.id}" onclick="elegirPago('${p.id}')">${p.icono || '\uD83D\uDCB3'} ${p.nombre}</button>
-  `).join('');
+  grid.innerHTML = activos.map(p =>
+    '<button class="pago-btn ' + (p.tipo === 'nota' ? 'wsp-extra ' : '') + (p.id === pagoActual ? 'activo' : '') + '" ' +
+    'data-m="' + esc(p.id) + '">' + esc(p.icono || '\uD83D\uDCB3') + ' ' + esc(p.nombre) + '</button>'
+  ).join('');
+
+  grid.querySelectorAll('.pago-btn').forEach(b => b.addEventListener('click', function () {
+    elegirPago(this.dataset.m);
+  }));
 
   renderDetallePago();
 }
@@ -769,35 +921,48 @@ function renderDetallePago() {
   const box = document.getElementById('pagoDetalle');
   if (!info) { box.innerHTML = ''; return; }
 
-  let html = `<h4>${info.icono || ''} ${info.nombre}</h4>`;
-  if (info.texto) html += `<p>${info.texto}</p>`;
+  let html = '<h4>' + esc(info.icono || '') + ' ' + esc(info.nombre) + '</h4>';
+  if (info.texto) html += '<p>' + esc(info.texto) + '</p>';
 
   if (info.tipo === 'dato' && info.dato) {
-    html += `
-      <div class="dato-box">
-        <span>${info.dato}</span>
-        <button class="btn-copy" onclick="copiarDato('${info.dato.replace(/'/g, '')}')">Copiar</button>
-      </div>`;
+    html += '' +
+      '<div class="dato-box">' +
+        '<span>' + esc(info.dato) + '</span>' +
+        '<button class="btn-copy" data-d="' + esc(info.dato) + '">Copiar</button>' +
+      '</div>';
   }
 
   if (info.tipo === 'qr') {
     if (info.qr) {
-      html += `<div class="qr-box"><img src="${info.qr}" alt="QR ${info.nombre}"></div>`;
+      html += '<div class="qr-box"><img src="' + esc(info.qr) + '" alt="QR ' + esc(info.nombre) + '" ' +
+              'onerror="this.outerHTML=\'<div class=&quot;qr-vacio&quot;>[Imagen QR no encontrada]</div>\'"></div>';
     } else {
-      html += `<div class="qr-box"><div class="qr-vacio">[QR no configurado todav\u00eda]</div></div>`;
+      html += '<div class="qr-box"><div class="qr-vacio">[QR no configurado todav\u00eda]</div></div>';
     }
   }
 
   if (info.tipo === 'link' && info.link) {
-    html += `<a href="${info.link}" target="_blank" class="btn-gumroad">Ir a pagar &rarr;</a>`;
+    html += '<a href="' + esc(info.link) + '" target="_blank" rel="noopener" class="btn-gumroad">Ir a pagar &rarr;</a>';
   }
 
   box.innerHTML = html;
+  const cp = box.querySelector('.btn-copy');
+  if (cp) cp.addEventListener('click', function () { copiarDato(this.dataset.d); });
 }
 
 function copiarDato(txt) {
-  navigator.clipboard.writeText(txt);
-  mostrarToast('\uD83D\uDCCB Copiado');
+  try {
+    navigator.clipboard.writeText(txt);
+    mostrarToast('\uD83D\uDCCB Copiado');
+  } catch (e) {
+    /* fallback para cuando el portapapeles no está disponible (file://) */
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); mostrarToast('\uD83D\uDCCB Copiado'); } catch (e2) {}
+    document.body.removeChild(ta);
+  }
 }
 
 /* --- Abrir / cerrar panel carrito --- */
@@ -823,14 +988,16 @@ function mostrarToast(msg) {
 
 /* --- Resumen y envío por WhatsApp --- */
 function resumenPedido() {
-  let total = 0;
+  let totalCent = 0;
   const lineas = Object.entries(carrito).map(([id, qty]) => {
     const p = findProd(id);
     if (!p) return '';
-    total += p.precio * qty;
-    return `${qty}x ${p.nombre} \u2014 ${formatoPrecio(p.precio * qty)}`;
+    const q = parseInt(qty, 10) || 0;
+    const sub = centavos(p.precio) * q;
+    totalCent += sub;
+    return q + 'x ' + p.nombre + ' \u2014 ' + formatoPrecio(sub / 100);
   }).filter(Boolean);
-  return { lineas, total };
+  return { lineas, totalCent };
 }
 
 function enviarWhatsApp() {
@@ -838,15 +1005,21 @@ function enviarWhatsApp() {
     mostrarToast('Tu carrito est\u00e1 vac\u00edo');
     return;
   }
-  const { lineas, total } = resumenPedido();
+  const { lineas, totalCent } = resumenPedido();
   const metodo = (DATOS.pagos || []).find(x => x.id === pagoActual);
   const metodoNombre = metodo ? metodo.nombre : 'No especificado';
   const nota = metodo && metodo.tipo === 'nota'
     ? 'Quiero ampliar m\u00e1s m\u00e9todos de pago disponibles.'
     : '(Adjunto comprobante de pago)';
 
-  const mensaje = `Hola \uD83D\uDC4B, hice un pedido en ${DATOS.general.titulo}:\n\n${lineas.join('\n')}\n\nTotal: ${formatoPrecio(total)}\nM\u00e9todo de pago: ${metodoNombre}\n\n${nota}`;
-  window.open(`https://wa.me/${DATOS.general.whatsapp}?text=${encodeURIComponent(mensaje)}`, '_blank');
+  const mensaje = 'Hola \uD83D\uDC4B, hice un pedido en ' + (DATOS.general.titulo || 'tu tienda') +
+    ':\n\n' + lineas.join('\n') +
+    '\n\nTotal: ' + formatoPrecio(totalCent / 100) +
+    '\nM\u00e9todo de pago: ' + metodoNombre + '\n\n' + nota;
+
+  const num = String(DATOS.general.whatsapp || '').replace(/[^0-9]/g, '');
+  if (!num) { mostrarToast('Configura el n\u00famero de WhatsApp en el panel admin'); return; }
+  window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(mensaje), '_blank');
 }
 
 /* --- Arranque --- */
